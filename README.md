@@ -2,6 +2,44 @@
 
 A standalone Java 17 experiment comparing an embedded Jetty WebSocket server with a hand-written protocol implementation. The server receives UTF-8 JSON text, saves it to a file and echoes it. The client uses the standard Java 17 WebSocket API.
 
+## Quick reference for compatibility testing
+
+- Java 17 JDK; run `java -version` and `mvn -version` to confirm the runtime and Maven JDK.
+- Default endpoint: `ws://127.0.0.1:18769/` (loopback only).
+- Server program arguments: `18769 received.json`.
+- Client program arguments: `ws://127.0.0.1:18769/ message.json`.
+- Use the server module directory as the server working directory, and the client module directory as the client working directory.
+- Run `mvn clean install` from the repository root; start the server first. For a server-only build, use `mvn -f websocket-server/pom.xml clean install`.
+- After editing or rebuilding the server, terminate the old JVM and relaunch it. Maven does not restart running applications.
+- If a connection fails, run `ss -ltnp | grep 18769`. A connection refusal usually means no listener or the wrong port. HTTP 404 during the upgrade suggests an incorrect endpoint or missing mapping. HTTP 101 confirms the upgrade only.
+
+### Independent server module in a host application
+
+1. Verify the host's runtime JDK, approved dependencies, and available ports before importing source. For a host using Maven, inspect its dependency tree if the dependency plugin is available:
+
+   ```sh
+   mvn dependency:tree -Dincludes='org.eclipse.jetty*:*'
+   ```
+
+2. Initially build and run only `websocket-server` independently. Test it locally using Firefox or the Java client, with synthetic data. No client module is needed inside the host.
+3. If embedding is approved, add `websocket-server` to the host aggregator's `<modules>` if appropriate. Keep its POM independent (no host `<parent>`). Add the dependency below to the consuming module, not to the aggregator merely to aggregate it.
+
+   ```xml
+   <dependency>
+       <groupId>com.example.jetty9poc</groupId>
+       <artifactId>jetty9-poc-websocket-server</artifactId>
+       <version>1.0-SNAPSHOT</version>
+   </dependency>
+   ```
+
+4. Use the server's `start()` and `stop()` methods in the host lifecycle; retain the server reference and hand received messages to the host using the callback. The standalone `main()` is for local tests, not a required host entry point.
+5. Check the resolved runtime classpath and any RPM packaging rules. Aggregation alone does not put the JAR or its dependencies on the host runtime classpath. Include only the selected implementation; these POCs share Java class names and are alternatives, not modules to load together.
+6. Complete security and integration review before deployment; this loopback-only POC lacks TLS, authentication and origin validation. Keep employer-specific details and real data out of the public repository.
+
+For Jetty variants, match the approved Jetty version and its transitive dependencies to the host runtime. If the host already owns a Jetty listener, consider registering an endpoint on that listener instead of starting another server. A standalone build does not prove shared-classpath compatibility.
+
+**Legacy reference:** Jetty 9, 10 and 11 are end-of-life. Use these only for approved compatibility evaluation; do not treat them as new production deployment recommendations.
+
 ## Layout
 
 - `websocket-server`: independent Maven JAR using Jetty 9.
@@ -145,16 +183,20 @@ To embed this project, only the `websocket-server` directory is needed. Add it t
 
 ## Verification status
 
-The Java client was compiled using `javac --release 17` on OpenJDK 21. The server was adapted using the Jetty 9 API documentation. Maven and the Jetty libraries were unavailable in the creation environment, so server compilation, dependency resolution, actual Java 17 runtime execution, and end-to-end tests remain to be verified. No test result for the Jetty 12 project is claimed for this legacy variant.
+Local Java 17 proof-of-concept testing completed on 2026-12-13.
 
-Local acceptance tests:
+| Check | Result |
+|---|---|
+| Root `mvn clean install` | Passed |
+| Server startup on loopback | Passed |
+| JDK client connection and JSON echo verification | Passed |
+| Normal client close (1000) | Passed |
+| Firefox JSON round trip | Not yet verified for this variant |
+| curl HTTP 101 upgrade (handshake only) | Not yet verified for this variant |
+| Host integration, workplace dependencies and packaging | Not yet verified |
+| TLS, authentication and production security | Not implemented / not verified |
 
-- `mvn clean install` from the root and from the server module independently.
-- Start server; verify the listener is on 127.0.0.1 only.
-- Run the JDK client; verify exact echo, `diff` and close code 1000.
-- Test Firefox separately; verify echoed JSON and output file.
-- Test curl; verify HTTP 101 (handshake only).
-- Stop the server and check the port is released.
+These are manual local test results, not automated regression tests. Repeat the build and the server/client tests in the approved target environment. Use `diff -u websocket-client/message.json websocket-server/received.json` from the repository root after a Java client test to check the output file. The file is overwritten by subsequent messages. Stop the server after testing.
 
 ## References
 
