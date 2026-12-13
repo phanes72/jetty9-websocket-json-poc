@@ -1,0 +1,17 @@
+# Generated artifacts and demo output
+target/
+*.class
+received.json
+*.log
+
+# Eclipse local configuration
+.project
+.classpath
+.settings/
+.metadata/
+*.launch
+
+# Editor / OS files
+*.swp
+*~
+.DS_Store
